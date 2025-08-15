@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mocker // Real-time API Inspector</title>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.33.0/ace.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.33.0/theme-tomorrow_night.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.33.0/mode-json.js"></script>
+
+    <style>
+        :root {
+            --bg-color: #101214;
+            --surface-color: #1a1d21;
+            --surface-hover: #25292e;
+            --primary-color: #8257e5;
+            --secondary-color: #03dac6;
+            --text-color: #e1e1e6;
+            --text-secondary: #a8a8b3;
+            --border-color: #323238;
+            --error-color: #cf6679;
+            --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+
+        body {
+            font-family: var(--font-family);
+            background: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 24px;
+            font-size: 16px;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .main-header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        .main-header h1 {
+            font-weight: 500;
+            font-size: 2.5rem;
+            color: var(--text-color);
+            margin: 0;
+        }
+        .main-header h1 span {
+            color: var(--primary-color);
+            font-weight: 700;
+        }
+
+        .main-header p {
+            font-size: 1.1rem;
+            color: var(--text-secondary);
+            margin-top: 8px;
+        }
+
+        h2 {
+            font-weight: 400;
+            color: var(--secondary-color);
+            text-align: left;
+            margin-top: 0;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 10px;
+        }
+        .logs-title {
+            text-align: center;
+            border: none;
+            margin: 40px 0 20px;
+            color: var(--text-color);
+        }
+
+        #controls, .log-entry {
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            background: var(--surface-color);
+            margin-bottom: 24px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        }
+
+        #controls { padding: 24px; }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: 120px 1fr 120px;
+            gap: 16px;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        input, select, .template-btn {
+            background: #202024;
+            color: var(--text-color);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 12px;
+            font-family: inherit;
+            font-size: 15px;
+            transition: all 0.2s ease;
+        }
+        input:focus, select:focus {
+            outline: none;
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 2px var(--primary-color);
+        }
+
+        #editor {
+            height: 250px;
+            width: 100%;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            font-size: 15px;
+        }
+        .ace_editor {
+            background-color: #202024 !important;
+        }
+        .ace_gutter {
+            background: #202024 !important;
+            color: var(--text-secondary) !important;
+        }
+        .ace_content {
+            color: var(--text-color) !important;
+        }
+
+        #template-container {
+            margin-top: 16px;
+        }
+
+        #template-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 8px;
+        }
+
+        .template-btn {
+            background: var(--surface-hover);
+            cursor: pointer;
+            padding: 8px 16px;
+            font-size: 13px;
+        }
+        .template-btn:hover {
+            border-color: var(--secondary-color);
+            color: var(--secondary-color);
+        }
+
+        button[type="submit"] {
+            width: 100%;
+            background: var(--primary-color);
+            color: #fff;
+            font-weight: bold;
+            cursor: pointer;
+            border: none;
+            border-radius: 8px;
+            padding: 14px;
+            font-size: 16px;
+            transition: all 0.2s ease;
+            margin-top: 16px;
+        }
+        button[type="submit"]:hover { background: #6a48b8; }
+
+        #active-responses-list { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 12px; }
+        .response-item { display: flex; align-items: center; background: var(--surface-hover); padding: 8px 12px; border-radius: 20px; }
+        .response-item .delete-btn { background: var(--error-color); color: var(--bg-color); border: none; margin-left: 12px; cursor: pointer; border-radius: 50%; width: 22px; height: 22px; font-weight: bold; font-size: 14px; line-height: 22px; text-align: center; transition: all 0.2s ease; }
+        .response-item .delete-btn:hover { background: #fff; transform: scale(1.1); }
+
+        #logs { display: flex; flex-direction: column; gap: 24px; }
+        .log-header { padding: 12px 20px; background: rgba(0,0,0,0.1); display: flex; align-items: center; gap: 16px; border-bottom: 1px solid var(--border-color); }
+        .log-body { padding: 20px; display: grid; grid-template-columns: 1fr 1.5fr; gap: 24px; }
+        .method { padding: 4px 12px; border-radius: 16px; color: #fff; font-weight: bold; font-size: 12px; }
+        .GET { background-color: #03a9f4; } .POST { background-color: #4caf50; } .PUT { background-color: #ff9800; } .DELETE { background-color: #f44336; } .PATCH { background-color: #9c27b0; } .OPTIONS { background-color: #607d8b; } .HEAD { background-color: #795548; }
+        h3 { margin-top: 0; color: var(--secondary-color); border-bottom: 1px solid #444; padding-bottom: 8px; font-weight: 400; }
+        dl { display: grid; grid-template-columns: 110px 1fr; gap: 8px 12px; margin: 0; }
+        dt { font-weight: bold; color: var(--text-secondary); } dd { margin: 0; word-break: break-all; color: var(--text-color); }
+        pre { background: #101214; padding: 12px; border-radius: 8px; white-space: pre-wrap; word-break: break-all; max-height: 250px; overflow-y: auto; font-family: monospace; font-size: 13px; border: 1px solid var(--border-color); }
+        .response-type { font-size: 12px; padding: 4px 10px; border-radius: 16px; font-weight: 500; }
+        .response-type.custom { background: var(--primary-color); color: #fff; }
+        .response-type.default { background: #555; color: var(--text-color); }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header class="main-header">
+        <h1>Zhyrov <span>//</span> Real-time API Inspector</h1>
+        <p>Create mock responses and inspect incoming requests in real-time.</p>
+    </header>
+
+    <div id="controls">
+        <h2>Custom Response Rules</h2>
+        <form id="response-form">
+            <div class="form-grid">
+                <select id="method" required>
+                    <option>GET</option>
+                    <option>POST</option>
+                    <option>PUT</option>
+                    <option>DELETE</option>
+                    <option>PATCH</option>
+                    <option>OPTIONS</option>
+                    <option>HEAD</option>
+                </select>
+                <input type="text" id="path" placeholder="/api/users/1" required>
+                <input type="number" id="status" value="200" required>
+            </div>
+
+            <div id="editor"></div>
+
+            <div id="template-container">
+                <label style="font-size: 14px; color: var(--text-secondary);">Templates:</label>
+                <div id="template-buttons"></div>
+            </div>
+
+            <button type="submit">Add Response Rule</button>
+        </form>
+        <div id="active-responses-list"></div>
+    </div>
+
+    <h2 class="logs-title">Live Request Log</h2>
+    <div id="logs"></div>
+</div>
+
+<script>
+    const logsContainer = document.getElementById('logs');
+    const responseForm = document.getElementById('response-form');
+    const activeResponsesContainer = document.getElementById('active-responses-list');
+    const socket = new WebSocket(`ws://${window.location.host}`);
+
+    const editor = ace.edit("editor");
+    editor.setTheme("ace/theme/tomorrow_night");
+    editor.session.setMode("ace/mode/json");
+    editor.setOptions({
+        fontSize: "15px",
+        showPrintMargin: false,
+        useWorker: false
+    });
+    editor.setValue('{\n  "message": "This is a custom response"\n}', -1);
+
+    // --- Templates ---
+    const templates = [
+        { name: "customerData", body: { "customerData": {"description":"","name": "SKYDENT, клініка лазерної стоматології","linkToCrmUrl": "https://top20.ua/admin/twentyua/catalog/company/35176/edit", "linkToCrmTitle": "Відкрити адмінку"}}},
+        { name: "variables", body: {"variables":{"call_to": "0635043358", "call_to_2": "", "call_to_3": "0985612221"}}},
+        { name: "routeData", body: { "routeData": {"type": "route", "id": "145646"}}},
+        { name: "customerData + variables + routeData", body: {
+                "customerData": {
+                    "description": "",
+                    "name": "SKYDENT, клініка лазерної стоматології",
+                    "linkToCrmUrl": "https://top20.ua/admin/twentyua/catalog/company/35176/edit",
+                    "linkToCrmTitle": "Відкрити адмінку"
+                },
+                "variables": {
+                    "call_to": "0635043358",
+                    "call_to_2": "",
+                    "call_to_3": "0985612221"
+                },
+                "routeData": {
+                    "type": "route",
+                    "id": "145646"
+                }
+            } }
+    ];
+
+    const templatesContainer = document.getElementById('template-buttons');
+
+    templates.forEach((template, index) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'template-btn';
+        button.textContent = template.name;
+        button.dataset.templateId = index;
+        templatesContainer.appendChild(button);
+    });
+
+    templatesContainer.addEventListener('click', (event) => {
+        if (event.target.classList.contains('template-btn')) {
+            const templateId = event.target.dataset.templateId;
+            const selectedTemplate = templates[templateId];
+            const formattedJson = JSON.stringify(selectedTemplate.body, null, 2);
+            editor.setValue(formattedJson, -1);
+            editor.focus();
+        }
+    });
+
+    function renderActiveResponses(responses) {
+        activeResponsesContainer.innerHTML = '';
+        if (Object.keys(responses).length === 0) {
+            activeResponsesContainer.innerHTML = '<p style="text-align: center; color: var(--text-secondary); width: 100%; margin: 10px 0;">No custom response rules defined.</p>';
+            return;
+        }
+        for (const key in responses) {
+            const [method, path] = key.split(':', 2);
+            const item = document.createElement('div');
+            item.className = 'response-item';
+            item.innerHTML = `<span class="method ${method}">${method}</span><strong style="margin-left: 10px;">${path}</strong><button class="delete-btn" data-method="${method}" data-path="${path}">×</button>`;
+            activeResponsesContainer.appendChild(item);
+        }
+    }
+
+    activeResponsesContainer.addEventListener('click', event => {
+        if (event.target.classList.contains('delete-btn')) {
+            const { method, path } = event.target.dataset;
+            socket.send(JSON.stringify({ type: 'remove_response', payload: { method, path } }));
+        }
+    });
+
+    responseForm.addEventListener('submit', event => {
+        event.preventDefault();
+        const method = document.getElementById('method').value;
+        const path = document.getElementById('path').value;
+        const statusCode = parseInt(document.getElementById('status').value, 10);
+
+        const bodyString = editor.getValue();
+
+        let body;
+        try {
+            body = JSON.parse(bodyString);
+        } catch (e) {
+            alert('Invalid JSON in response body!\n' + e.message);
+            return;
+        }
+
+        const message = { type: 'add_response', payload: { method, path, statusCode, body } };
+        socket.send(JSON.stringify(message));
+    });
+
+    socket.onmessage = event => {
+        const data = JSON.parse(event.data);
+        if (data.type === 'log') {
+            renderLogEntry(data.payload);
+        } else if (data.type === 'update_responses') {
+            renderActiveResponses(data.payload);
+        }
+    };
+
+    function renderLogEntry(data) {
+        const logEntry = document.createElement('div');
+        logEntry.className = 'log-entry';
+        const client = data.client;
+        const geo = client.geolocation;
+        const ua = client.userAgentParsed;
+        const geoString = geo.status === 'success' ? `${geo.city || ''}, ${geo.country || ''} (${geo.isp || 'N/A'})` : 'Not defined';
+        const uaString = ua.browser.name && ua.os.name ? `${ua.browser.name} ${ua.browser.version || ''} on ${ua.os.name} ${ua.os.version || ''}` : 'Not determined';
+        logEntry.innerHTML = `<div class="log-header"><span class="method ${data.method}">${data.method}</span><span><strong>${data.path}</strong></span><span class="response-type ${data.response.type}">${data.response.type.toUpperCase()} (${data.response.statusCode})</span><span style="margin-left: auto; color: #888;">${new Date(data.requestTime).toLocaleTimeString()}</span></div><div class="log-body"><div><h3>👤 Client</h3><dl><dt>IP Address</dt><dd>${client.ip}</dd><dt>Geolocation</dt><dd>${geoString}</dd><dt>User Agent</dt><dd>${uaString}</dd><dt>Origin</dt><dd>${client.origin}</dd></dl></div><div><h3>📋 Request</h3><strong>Headers:</strong><pre>${JSON.stringify(data.request.headers, null, 2)}</pre><strong>Body:</strong><pre>${JSON.stringify(data.request.body, null, 2)}</pre></div></div>`;
+        logsContainer.prepend(logEntry);
+    }
+</script>
+</body>
+</html>
