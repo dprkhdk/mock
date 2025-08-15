@@ -134,7 +134,7 @@ app.all('*', async (req, res) => {
     res.status(200).json({ message: "success" });
 });
 
-const PORT = 3000;
+const PORT = 4000;
 server.listen(PORT, () => {
     console.log(`🚀 Mock-server run at http://localhost:${PORT}`);
     console.log(`👀 Monitoring panel available at http://localhost:${PORT}`);
